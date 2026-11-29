@@ -25,7 +25,6 @@ from config import CLICKHOUSE as CH, DATA_DIR
 # ============================================================
 # 0. Маппинг файл → таблица + колонки
 # ============================================================
-# (json_field, ch_column) — всё String, никаких приведений
 SPECS = {
     "transactions": {
         "table": "raw_transactions",
@@ -73,7 +72,6 @@ SPECS = {
     },
 }
 
-# Метаданные ingestion, которые добавляются к каждой строке
 META_COLUMNS = [
     "ingestion_datetime",
     "kafka_topic",
@@ -105,7 +103,7 @@ def get_client_no_db():
 
 
 # ============================================================
-# 2. DDL: база + три MergeTree таблицы
+# 2. DDL: база + три MergeTree таблицы (+ raw_payload)
 # ============================================================
 def cmd_ddl():
     # 2.1 База
@@ -135,7 +133,9 @@ def cmd_ddl():
             city              String,
             device_id         String,
             event_datetime    String,
-            status            String
+            status            String,
+
+            raw_payload       String DEFAULT ''   -- ← исходный JSON целиком
         )
         ENGINE = MergeTree
         PARTITION BY toYYYYMM(ingestion_datetime)
@@ -158,7 +158,9 @@ def cmd_ddl():
             response_code     String,
             risk_score        String,
             is_3ds            String,
-            created_at        String
+            created_at        String,
+
+            raw_payload       String DEFAULT ''
         )
         ENGINE = MergeTree
         PARTITION BY toYYYYMM(ingestion_datetime)
@@ -182,7 +184,9 @@ def cmd_ddl():
             ip               String,
             country          String,
             event_datetime   String,
-            trusted          String
+            trusted          String,
+
+            raw_payload      String DEFAULT ''
         )
         ENGINE = MergeTree
         PARTITION BY toYYYYMM(ingestion_datetime)
@@ -206,7 +210,6 @@ def _jsonl_rows(path: Path):
 
 
 def _topic_for(stem: str) -> str:
-    # для совместимости с producer.py — логическое имя топика
     return {
         "transactions":   "transaction.events",
         "authorizations": "authorization.events",
@@ -215,46 +218,35 @@ def _topic_for(stem: str) -> str:
 
 
 def load_file(client, stem: str, path: Path, batch_size: int = 10_000) -> int:
-    """
-    Читает JSONL и вставляет в raw-таблицу.
-
-    Метаданные Kafka для JSONL-загрузки синтезируются:
-      kafka_topic     = логическое имя топика
-      kafka_partition = 0
-      kafka_offset    = сквозной счётчик строки (уникален в файле)
-      ingestion_datetime = now() в момент вставки
-
-    Для настоящего Kafka-стриминга используйте режим kafka-ddl
-    (Kafka Engine + Materialized View).
-    """
     spec = SPECS[stem]
     table = spec["table"]
     cols = spec["columns"]
     topic = _topic_for(stem)
 
-    pg_cols = META_COLUMNS + [c for _, c in cols]
-    all_columns = pg_cols
+    # ВСЕГДА добавляем raw_payload в конец
+    pg_cols = META_COLUMNS + [c for _, c in cols] + ["raw_payload"]
 
     total = 0
     offset = 0
     batch = []
 
-    now = datetime.now(timezone.utc).replace(tzinfo=None)  # ClickHouse DateTime — без tz
+    now = datetime.now(timezone.utc).replace(tzinfo=None)
 
     for rec in _jsonl_rows(path):
-        # payload: значения как есть; отсутствующие → пустая строка
         payload_vals = ["" if rec.get(jf) is None else str(rec.get(jf)) for jf, _ in cols]
-        row = [now, topic, 0, offset] + payload_vals
+        raw_json = json.dumps(rec, ensure_ascii=False)
+
+        row = [now, topic, 0, offset] + payload_vals + [raw_json]
         batch.append(row)
         offset += 1
 
         if len(batch) >= batch_size:
-            client.insert(table, batch, column_names=all_columns)
+            client.insert(table, batch, column_names=pg_cols)
             total += len(batch)
             batch.clear()
 
     if batch:
-        client.insert(table, batch, column_names=all_columns)
+        client.insert(table, batch, column_names=pg_cols)
         total += len(batch)
 
     return total
@@ -263,13 +255,11 @@ def load_file(client, stem: str, path: Path, batch_size: int = 10_000) -> int:
 def cmd_load(args):
     client = get_client()
 
-    # при --truncate чистим все целевые таблицы
     if args.truncate:
         for spec in SPECS.values():
             client.command(f"TRUNCATE TABLE IF EXISTS {CH['database']}.{spec['table']}")
         print(f"truncated: {CH['database']}.*")
 
-    # какие файлы грузим
     if args.file:
         path = Path(args.file)
         if not path.exists():
@@ -277,8 +267,7 @@ def cmd_load(args):
             sys.exit(1)
         stem = path.stem
         if stem not in SPECS:
-            print(f"ERROR: unknown file stem '{stem}'. Ожидается один из: "
-                  f"{', '.join(SPECS)}", file=sys.stderr)
+            print(f"ERROR: unknown file stem '{stem}'.", file=sys.stderr)
             sys.exit(1)
         targets = [(stem, path)]
     else:
@@ -299,7 +288,6 @@ def cmd_load(args):
 
     print(f"\nDONE: rows inserted = {total}")
 
-    # итоговый отчёт
     print("\nRow counts:")
     for spec in SPECS.values():
         res = client.query(f"SELECT count() FROM {CH['database']}.{spec['table']}")
@@ -309,7 +297,7 @@ def cmd_load(args):
 
 
 # ============================================================
-# 4. (Опционально) Kafka Engine + MV для стриминга
+# 4. (Опционально) Kafka Engine + MV
 # ============================================================
 KAFKA_SETTINGS = {
     "transaction.events":   ("kafka_raw_transactions",   "mv_raw_transactions",
@@ -321,10 +309,6 @@ KAFKA_SETTINGS = {
 }
 
 def cmd_kafka_ddl(args):
-    """
-    Создаёт Kafka Engine tables + Materialized Views.
-    Требует, чтобы raw_* таблицы уже существовали (выполните ddl).
-    """
     client = get_client()
     db = CH["database"]
 
@@ -335,7 +319,8 @@ def cmd_kafka_ddl(args):
             "device.events":        "device-events",
         }[topic]
         cols = SPECS[stem]["columns"]
-        cols_ddl = ",\n            ".join(f"{c} String" for _, c in cols)
+        # Kafka-таблица получает raw_payload тоже
+        cols_ddl = ",\n            ".join(f"{c} String" for _, c in cols) + ",\n            raw_payload String"
 
         client.command(f"""
             CREATE TABLE IF NOT EXISTS {db}.{kafka_tbl}
@@ -363,7 +348,8 @@ def cmd_kafka_ddl(args):
                 _topic       AS kafka_topic,
                 _partition   AS kafka_partition,
                 _offset      AS kafka_offset,
-                {select_cols}
+                {select_cols},
+                ''           AS raw_payload
             FROM {db}.{kafka_tbl}
         """)
         print(f"kafka-ddl: {db}.{kafka_tbl} -> {db}.{target}")
@@ -382,10 +368,8 @@ def main():
     sub.add_parser("ddl", help="создать базу и raw_* таблицы")
 
     p_load = sub.add_parser("load", help="залить generated/*.jsonl")
-    p_load.add_argument("--file", default=None,
-                        help="конкретный файл (transactions/authorizations/device-events)")
-    p_load.add_argument("--truncate", action="store_true",
-                        help="TRUNCATE перед загрузкой")
+    p_load.add_argument("--file", default=None)
+    p_load.add_argument("--truncate", action="store_true")
     p_load.add_argument("--batch", type=int, default=10_000)
 
     p_kafka = sub.add_parser("kafka-ddl", help="Kafka Engine + MV (стриминг)")
@@ -403,7 +387,5 @@ def main():
 
 if __name__ == "__main__":
     main()
-
-
 if __name__ == "__main__":
     main()
