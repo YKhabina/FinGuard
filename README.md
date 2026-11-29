@@ -96,5 +96,5 @@ docker compose up -d --build
 ```bash
 pip install -r requirements.txt
 python generate.py
-python scripts/load_mongo_to_clickhouse.py
+python load_to_postgres.py --truncate --verify
 ```
