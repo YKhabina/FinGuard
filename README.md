@@ -37,7 +37,19 @@ Final project in Data Engineering course 2026 with NovaData
 
 ## Архитектура
 
-на уточнении
+```mermaid
+graph TD
+    A[Python Generator] -->|JSON| B[(Postgres)]
+    A -->|Stream| C[Kafka]
+    B -->|Loader| D[(ClickHouse RAW)]
+    C -->|Kafka Engine| D
+    D -->|DQ | E[(ClickHouse MART)]
+    E -->|JDBC| F[PySpark]
+    F -->|Calculate Profile&Risk| G[(Risk_score_mart)]
+    G -->|Export| H[(MinIO)]
+    G -->|Visualize| I[Grafana]
+
+```
 
 ## Запуск
  на уточнении
