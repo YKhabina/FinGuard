@@ -124,7 +124,7 @@ python clickhouse_raw.py load --truncate
 ```
 
 
-5. Выполните SQL-скрипты для создания нормализованных таблиц и таблиц карантина.
+5. Выполните SQL-скрипты для создания нормализованных таблиц и таблиц карантина и подозрительных событий.
 
 ```bash
 python create_clean_db.py
@@ -140,7 +140,36 @@ docker compose exec clickhouse clickhouse-client --query "SHOW TABLES FROM raw"
 ```
 ![](screenshots/quarantine.png)
 
-6. Теперь, когда структура и данные на месте, можно запустить оркестратор. Откройте Airflow UI: http://localhost:8080 (admin/admin).
+```bash
+Get-Content risk_suspicious.sql | docker compose exec -T clickhouse clickhouse-client --multiquery
+```
+Проверка:
+
+```bash
+docker compose exec clickhouse clickhouse-client --query "SHOW TABLES FROM risk"
+```
+Ожидаемо: suspicious_events.
+
+```bash
+python dq_pipeline.py run
+```
+![](screenshots/clean_&quar.png)
+
+Запускаем правила определения подозрительных событий:
+```bash
+python detect_rules.py run
+```
+![](screenshots/detect.png)
+
+6. На этом шаге строим risk.client_behavior_profile и выгружает parquet в MinIO. PySpark запускается внутри контейнера Spark:
+```bash
+  docker compose exec spark-master /opt/spark/bin/spark-submit `
+  --master spark://spark-master:7077 `
+  --conf spark.jars.ivy=/tmp/.ivy `
+  --packages com.clickhouse:clickhouse-jdbc:0.6.3,org.apache.hadoop:hadoop-aws:3.3.4,com.amazonaws:aws-java-sdk-bundle:1.12.262 `
+  /opt/spark/jobs/build_client_profile.py
+```
+7. Теперь, когда структура и данные на месте, можно запустить оркестратор. Откройте Airflow UI: http://localhost:8080 (admin/admin).
 Найдите DAG antifraud_daily_pipeline.
 Включите его (переключатель слева должен стать активным).
 Нажмите кнопку Trigger DAG (Play).
