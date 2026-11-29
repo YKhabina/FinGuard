@@ -16,10 +16,14 @@ import clickhouse_connect
 from config import CLICKHOUSE as CH
 
 
-DDL_CLEAN_DB = f"CREATE DATABASE IF NOT EXISTS {CH['database']}"
+# Явно задаём целевую базу для clean-слоя
+CLEAN_DB = "clean"
+
+
+DDL_CLEAN_DB = f"CREATE DATABASE IF NOT EXISTS {CLEAN_DB}"
 
 DDL_TRANSACTIONS = f"""
-CREATE TABLE IF NOT EXISTS {CH['database']}.transactions
+CREATE TABLE IF NOT EXISTS {CLEAN_DB}.transactions
 (
     transaction_id     String,
     client_id          String,
@@ -55,7 +59,7 @@ def get_client(with_db: bool = True):
         port=CH["port"],
         username=CH["user"],
         password=CH["password"],
-        database=CH["database"] if with_db else "default",
+        database=CLEAN_DB if with_db else "default",
     )
 
 
@@ -68,26 +72,26 @@ def main():
     # 1) CREATE DATABASE (клиент без БД)
     client = get_client(with_db=False)
     client.command(DDL_CLEAN_DB)
-    print(f"database: {CH['database']} — OK")
+    print(f"database: {CLEAN_DB} — OK")
     client.close()
 
     # 2) CREATE TABLE (клиент с БД)
     client = get_client(with_db=True)
     if args.drop:
-        client.command(f"DROP TABLE IF EXISTS {CH['database']}.transactions")
-        print(f"table: {CH['database']}.transactions — dropped")
+        client.command(f"DROP TABLE IF EXISTS {CLEAN_DB}.transactions")
+        print(f"table: {CLEAN_DB}.transactions — dropped")
 
     client.command(DDL_TRANSACTIONS)
-    print(f"table: {CH['database']}.transactions — OK")
+    print(f"table: {CLEAN_DB}.transactions — OK")
 
     # 3) Проверка
-    res = client.query(f"EXISTS TABLE {CH['database']}.transactions")
+    res = client.query(f"EXISTS TABLE {CLEAN_DB}.transactions")
     exists = res.result_rows[0][0]
     if not exists:
         print("ERROR: таблица не создана", file=sys.stderr)
         sys.exit(1)
 
-    count = client.query(f"SELECT count() FROM {CH['database']}.transactions").result_rows[0][0]
+    count = client.query(f"SELECT count() FROM {CLEAN_DB}.transactions").result_rows[0][0]
     print(f"rows: {count}")
     client.close()
 
