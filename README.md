@@ -124,12 +124,21 @@ python clickhouse_raw.py load --truncate
 ```
 
 
-5. Выполните SQL-скрипты для создания нормализованных таблиц и таблиц рисков.
+5. Выполните SQL-скрипты для создания нормализованных таблиц и таблиц карантина.
 
 ```bash
 python create_clean_db.py
 ```
 ![](screenshots/create_clean.png)
+
+```bash
+Get-Content quarantine.sql | docker compose exec -T clickhouse clickhouse-client --multiquery
+```
+Проверяем:
+```bash
+docker compose exec clickhouse clickhouse-client --query "SHOW TABLES FROM raw"
+```
+![](screenshots/quarantine.png)
 
 6. Теперь, когда структура и данные на месте, можно запустить оркестратор. Откройте Airflow UI: http://localhost:8080 (admin/admin).
 Найдите DAG antifraud_daily_pipeline.
