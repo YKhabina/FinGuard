@@ -1,4 +1,4 @@
-python
+
 """
 DQ-пайплайн: RAW → clean + quarantine (ClickHouse).
 
