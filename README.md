@@ -98,3 +98,51 @@ pip install -r requirements.txt
 python generate.py
 python load_to_postgres.py --truncate --verify
 ```
+Проверка загрузки:
+```bash
+docker compose exec postgres psql -U airflow -d airflow -c "SELECT count(*) FROM core.clients;"
+```
+Ожидаем ~10 000 строк.
+
+3. Создать RAW-слой в ClickHouse: создадим базу и таблицы для «сырых» событий.
+```bash
+ curl -s "http://localhost:8123/?query=SHOW%20TABLES%20FROM%20raw"
+```
+Должны быть таблицы raw_transactions, raw_authorizations, raw_device_events.
+5. Заливаем транзакции, авторизации и события устройств из JSONL
+```bash
+python clickhouse_raw.py load --truncate
+```
+Проверка:
+```bash
+curl -s "http://localhost:8123/?query=SELECT%20count()%20FROM%20raw.raw_transactions"
+```
+Ожидаем 500 000.
+6. Выполните SQL-скрипты для создания нормализованных таблиц и таблиц рисков.
+```bash
+docker compose exec -T clickhouse clickhouse-client --multiquery < sql/clean.sql
+docker compose exec -T clickhouse clickhouse-client --multiquery < sql/risk.sql
+```
+7. Теперь, когда структура и данные на месте, можно запустить оркестратор. Откройте Airflow UI: http://localhost:8080 (admin/admin).
+Найдите DAG antifraud_daily_pipeline.
+Включите его (переключатель слева должен стать активным).
+Нажмите кнопку Trigger DAG (Play).
+Альтернатива через CLI:
+```bash
+docker compose exec airflow-scheduler airflow dags trigger antifraud_daily_pipeline
+```
+8. Проверка результата: 
+После того как DAG отработает (все задачи станут зелёными), проверьте финальные данные:
+ - В ClickHouse (профиль):
+```bash
+curl -s "http://localhost:8123/?query=SELECT%20count()%20FROM%20risk.client_behavior_profile%20FINAL%20WHERE%20profile_date%20=%20today()"
+```
+- В MinIO (файлы):
+```bash
+docker compose exec minio mc ls local/risk-analytics/
+```
+Там должны появиться client_risk_YYYY_MM_DD.parquet.
+
+- В Grafana:
+Откройте http://localhost:3000 (admin/admin)
+и перейдите в дашборд Antifraud Overview — панели должны заполниться данными.
