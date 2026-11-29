@@ -101,6 +101,8 @@ python load_to_postgres.py --truncate --verify
 ```
 ![](screenshots/generate.png)
 
+![](screenshots/load_postgres.png)
+
 Проверка загрузки:
 ```bash
 docker compose exec postgres psql -U airflow -d airflow -c "SELECT count(*) FROM core.clients;"
