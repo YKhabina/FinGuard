@@ -125,10 +125,12 @@ python clickhouse_raw.py load --truncate
 
 
 5. Выполните SQL-скрипты для создания нормализованных таблиц и таблиц рисков.
+
 ```bash
-docker compose exec -T clickhouse clickhouse-client --multiquery < sql/clean.sql
-docker compose exec -T clickhouse clickhouse-client --multiquery < sql/risk.sql
+python create_clean_db.py
 ```
+![](screenshots/create_clean.png)
+
 6. Теперь, когда структура и данные на месте, можно запустить оркестратор. Откройте Airflow UI: http://localhost:8080 (admin/admin).
 Найдите DAG antifraud_daily_pipeline.
 Включите его (переключатель слева должен стать активным).
