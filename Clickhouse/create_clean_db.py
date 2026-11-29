@@ -1,4 +1,4 @@
-python
+
 """
 Создание базы clean и таблицы clean.transactions в ClickHouse.
 
