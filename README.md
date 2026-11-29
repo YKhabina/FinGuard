@@ -96,7 +96,7 @@ docker compose up -d --build
 2. Генерация данных
 ```bash
 pip install -r requirements.txt
-python generate.py
+python generate.py generate
 python load_to_postgres.py --truncate --verify
 ```
 Проверка загрузки:
