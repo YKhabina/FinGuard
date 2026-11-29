@@ -36,6 +36,7 @@ Final project in Data Engineering course 2026 with NovaData
 - **Часть VI.** Расчет признаков и клиентского риск-профиля.
 
 ## Архитектура
+```mermaid
 graph LR
     subgraph ORCH["Airflow DAG: antifraud_daily"]
         direction TB
@@ -77,8 +78,8 @@ graph LR
     D6 -.->|check| MINIO
     D7 -.->|annotate| GRAF
     D8 -.->|risk>=80| PROFILE
-
     style ORCH fill:#fff3cd,stroke:#ffc107,stroke-width:2px
+```
 
 ## Запуск
  на уточнении
