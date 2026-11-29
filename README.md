@@ -167,7 +167,7 @@ python detect_rules.py run
   --master spark://spark-master:7077 `
   --conf spark.jars.ivy=/tmp/.ivy `
   --packages com.clickhouse:clickhouse-jdbc:0.6.3,org.apache.hadoop:hadoop-aws:3.3.4,com.amazonaws:aws-java-sdk-bundle:1.12.262 `
-  /opt/spark/jobs/build_client_profile.py
+  /opt/spark/jobs/build_profile.py
 ```
 7. Теперь, когда структура и данные на месте, можно запустить оркестратор. Откройте Airflow UI: http://localhost:8080 (admin/admin).
 Найдите DAG antifraud_daily_pipeline.
@@ -180,9 +180,7 @@ docker compose exec airflow-scheduler airflow dags trigger antifraud_daily_pipel
 7. Проверка результата: 
 После того как DAG отработает (все задачи станут зелёными), проверьте финальные данные:
  - В ClickHouse (профиль):
-```bash
-curl -s "http://localhost:8123/?query=SELECT%20count()%20FROM%20risk.client_behavior_profile%20FINAL%20WHERE%20profile_date%20=%20today()"
-```
+
 - В MinIO (файлы):
 ```bash
 docker compose exec minio mc ls local/risk-analytics/
