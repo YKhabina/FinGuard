@@ -173,27 +173,15 @@ def gen_clients(n):
 
 
 def gen_accounts(n, clients):
-    """FIX #1: уникальность account_id через used-множество."""
     ids = [c["client_id"] for c in clients]
-    used = set(); out = []
-    # гарантируем каждому клиенту минимум один счёт
-    for cid in ids:
+    used = set()
+    out = []
+    for _ in range(n):
         while True:
             aid = pid("account", random.randint(1, 999_999), 6)
             if aid not in used:
-                used.add(aid); break
-        out.append({
-            "account_id": aid,
-            "client_id": cid,
-            "currency": "RUB",
-            "opened_at": iso_date(rand_dt()),
-        })
-    # остальные счета — случайным клиентам
-    while len(out) < n:
-        while True:
-            aid = pid("account", random.randint(1, 999_999), 6)
-            if aid not in used:
-                used.add(aid); break
+                used.add(aid)
+                break
         out.append({
             "account_id": aid,
             "client_id": random.choice(ids),
