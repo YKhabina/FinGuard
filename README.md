@@ -82,4 +82,19 @@ graph LR
 ```
 
 ## Запуск
- на уточнении
+1. Подготовка - контейнеров. В корне проекта выполните:
+```bash
+docker compose up -d --build
+```
+ ![](screenshots/run_cont.png)
+Проверяем, что таблицы появились:
+```bash
+ docker compose exec postgres psql -U airflow -d airflow -c "\dt core.*"
+```
+![](screenshots/check_tables.png)
+2. Генерация данных
+```bash
+pip install -r requirements.txt
+python generate.py
+python scripts/load_mongo_to_clickhouse.py
+```
