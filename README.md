@@ -153,7 +153,7 @@ docker compose exec clickhouse clickhouse-client --query "SHOW TABLES FROM risk"
 ```bash
 python dq_pipeline.py run
 ```
-![](screenshots/clean_&quar.png)
+![](screenshots/clean_&_quar.png)
 
 Запускаем правила определения подозрительных событий:
 ```bash
