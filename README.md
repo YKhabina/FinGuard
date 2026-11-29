@@ -109,21 +109,20 @@ docker compose exec postgres psql -U airflow -d airflow -c "SELECT count(*) FROM
 ```
 Ожидаем ~10 000 строк.
 
-3. Создать RAW-слой в ClickHouse: создадим базу и таблицы для «сырых» событий.
-```bash
- curl -s "http://localhost:8123/?query=SHOW%20TABLES%20FROM%20raw"
+3. Запустите создание базы и таблиц в Clickhouse:
+   
+    ```bash
+    python clickhouse_raw.py ddl
 ```
+![](screenshots/click_ddl.png)
+
 Должны быть таблицы raw_transactions, raw_authorizations, raw_device_events.
 
 4. Заливаем транзакции, авторизации и события устройств из JSONL
 ```bash
 python clickhouse_raw.py load --truncate
 ```
-Проверка:
-```bash
-curl -s "http://localhost:8123/?query=SELECT%20count()%20FROM%20raw.raw_transactions"
-```
-Ожидаем 500 000.
+
 
 5. Выполните SQL-скрипты для создания нормализованных таблиц и таблиц рисков.
 ```bash
