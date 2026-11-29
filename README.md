@@ -129,7 +129,7 @@ python clickhouse_raw.py load --truncate
 ```bash
 python create_clean_db.py
 ```
-![](screenshots/create_clean.png)
+![](screenshots/create_clean_db.png)
 
 ```bash
 Get-Content quarantine.sql | docker compose exec -T clickhouse clickhouse-client --multiquery
