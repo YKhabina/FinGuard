@@ -64,7 +64,7 @@ services:
   # 2. Kafka (KRaft, без Zookeeper)
   # ==========================================================
   kafka:
-    image: bitnami/kafka:3.7
+    image: dockerhub.timeweb.cloud/bitnamilegacy/kafka:3.7.0
     container_name: kafka
     ports:
       - "9092:9092"      # internal
@@ -125,7 +125,7 @@ services:
   #    чтобы не конфликтовать с ClickHouse (9000) и Airflow (8080).
   # ==========================================================
   minio:
-    image: minio/minio:latest
+    image: dockerhub.timeweb.cloud/pgsty/silo:RELEASE.2026-11-09T00-00-00Z
     container_name: minio
     command: server /data --console-address ":9001"
     ports:
@@ -144,7 +144,7 @@ services:
     restart: always
 
   minio-init:
-    image: minio/mc:latest
+    image: dockerhub.timeweb.cloud/pgsty/mc:latest
     container_name: minio-init
     depends_on:
       minio:
@@ -163,35 +163,31 @@ services:
   # 5. Spark (master + worker)
   # ==========================================================
   spark-master:
-    image: bitnami/spark:3.5.1
+    image: apache/spark:3.5.1
     container_name: spark-master
     environment:
-      SPARK_MODE: master
-      SPARK_RPC_AUTHENTICATION_ENABLED: 'no'
-      SPARK_RPC_ENCRYPTION_ENABLED: 'no'
       SPARK_LOCAL_IP: 0.0.0.0
+    env_file:
+      - .env.spark
     ports:
-      - "7077:7077"      # Spark master
-      - "8081:8080"      # Spark UI (Airflow займёт 8080)
-      - "4040:4040"      # Job UI
+      - "7077:7077"
+      - "8081:8080"
+      - "4040:4040"
     volumes:
-      - ./jobs:/opt/bitnami/spark/apps
-      - ./spark-data:/opt/bitnami/spark/work
+      - ./jobs:/opt/spark/jobs
+      - ./spark-data:/opt/spark/work
+    command: ["/opt/spark/bin/spark-class", "org.apache.spark.deploy.master.Master"]
     restart: always
 
   spark-worker:
-    image: bitnami/spark:3.5.1
+    image: apache/spark:3.5.1
     container_name: spark-worker
-    environment:
-      SPARK_MODE: worker
-      SPARK_MASTER_URL: spark://spark-master:7077
-      SPARK_WORKER_MEMORY: ${SPARK_WORKER_MEMORY:-2G}
-      SPARK_WORKER_CORES: ${SPARK_WORKER_CORES:-2}
-    depends_on:
-      - spark-master
+    env_file:
+      - .env.spark
     volumes:
-      - ./jobs:/opt/bitnami/spark/apps
-      - ./spark-data:/opt/bitnami/spark/work
+      - ./jobs:/opt/spark/jobs
+      - ./spark-data:/opt/spark/work
+    command: ["/opt/spark/bin/spark-class", "org.apache.spark.deploy.worker.Worker", "--cores", "2", "--memory", "2G", "spark://spark-master:7077"]
     restart: always
 
   # ==========================================================
@@ -241,7 +237,7 @@ services:
   # ==========================================================
   # 7. Grafana
   # ==========================================================
-grafana:
+  grafana:
     image: grafana/grafana:11.0.0
     container_name: grafana
     ports:
@@ -256,6 +252,7 @@ grafana:
     volumes:
       - grafana-data:/var/lib/grafana
       - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboards:/var/lib/grafana/dashboards:ro   
     depends_on:
       clickhouse:
         condition: service_healthy
