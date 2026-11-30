@@ -165,10 +165,12 @@ python detect_rules.py run
 ```bash
   docker compose exec spark-master /opt/spark/bin/spark-submit `
   --master spark://spark-master:7077 `
-  --conf spark.jars.ivy=/tmp/.ivy `
+  --conf spark.jars.ivy=/tmp/.ivy2 `
   --packages com.clickhouse:clickhouse-jdbc:0.6.3,org.apache.hadoop:hadoop-aws:3.3.4,com.amazonaws:aws-java-sdk-bundle:1.12.262 `
   /opt/spark/jobs/build_profile.py
 ```
+![](screenshots/after_spark.png)
+
 7. Теперь, когда структура и данные на месте, можно запустить оркестратор. Откройте Airflow UI: http://localhost:8080 (admin/admin).
 Найдите DAG antifraud_daily_pipeline.
 Включите его (переключатель слева должен стать активным).
@@ -189,4 +191,4 @@ docker compose exec minio mc ls local/risk-analytics/
 
 - В Grafana:
 Откройте http://localhost:3000 (admin/admin)
-и перейдите в дашборд Antifraud Overview — панели должны заполниться данными.
+и перейдите в дашборд.
