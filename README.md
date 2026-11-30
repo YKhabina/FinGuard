@@ -10,7 +10,7 @@ Final project in Data Engineering course 2026 with NovaData
 
    - RAM: 16 ГБ. 
 
-   - Диск: 50 ГБ SSD.
+   - Диск: 10 ГБ SSD.
 
 
 
@@ -34,22 +34,11 @@ Final project in Data Engineering course 2026 with NovaData
 - **Часть IV.** Запись в Clickhouse RAW.
 - **Часть V.** Построение витрины в Clickhouse MART и Quarantine.
 - **Часть VI.** Расчет признаков и клиентского риск-профиля.
+- **Часть VII.** Построение дэшборда в Графане.
 
 ## Архитектура
 ```mermaid
 graph LR
-    subgraph ORCH["Airflow DAG: antifraud_daily"]
-        direction TB
-        D1[check_sources] --> D2[load_clients]
-        D1 --> D3[validate_transactions]
-        D2 --> D4[build_behavior_profile]
-        D3 --> D4
-        D4 --> D5[calculate_risk]
-        D5 --> D6[export_s3]
-        D5 --> D7[refresh_dashboard]
-        D5 --> D8[alert_high_risk]
-    end
-
     GEN[Generator] -->|JSONL| PG[(PostgreSQL<br/>справочники)]
     GEN -->|JSONL| RAW[(ClickHouse RAW)]
     GEN -->|Kafka| KAF[Kafka]
@@ -68,19 +57,7 @@ graph LR
     PROFILE --> GRAF[Grafana]
     CLEAN --> GRAF
     RISK --> GRAF
-
-    %% DAG-оркестрация (пунктир)
-    D1 -.->|check| RAW
-    D2 -.->|load| PG
-    D3 -.->|validate| CLEAN
-    D4 -.->|spark-submit| SPARK
-    D5 -.->|recalc| PROFILE
-    D6 -.->|check| MINIO
-    D7 -.->|annotate| GRAF
-    D8 -.->|risk>=80| PROFILE
-    style ORCH fill:#fff3cd,stroke:#ffc107,stroke-width:2px
 ```
-
 ## Запуск
 1. Подготовка - контейнеров. В корне проекта выполните:
 ```bash
@@ -161,6 +138,10 @@ python detect_rules.py run
 ```
 ![](screenshots/detect.png)
 
+![](screenshots/detect_summary.png)
+
+![](screenshots/top_reasons.png)
+
 6. На этом шаге строим risk.client_behavior_profile и выгружает parquet в MinIO. PySpark запускается внутри контейнера Spark:
 ```bash
   docker compose exec spark-master /opt/spark/bin/spark-submit `
@@ -170,25 +151,14 @@ python detect_rules.py run
   /opt/spark/jobs/build_profile.py
 ```
 ![](screenshots/after_spark.png)
+7. Запись в MinIO:
 
-7. Теперь, когда структура и данные на месте, можно запустить оркестратор. Откройте Airflow UI: http://localhost:8080 (admin/admin).
-Найдите DAG antifraud_daily_pipeline.
-Включите его (переключатель слева должен стать активным).
-Нажмите кнопку Trigger DAG (Play).
-Альтернатива через консоль:
-```bash
-docker compose exec airflow-scheduler airflow dags trigger antifraud_daily_pipeline
-```
-7. Проверка результата: 
-После того как DAG отработает (все задачи станут зелёными), проверьте финальные данные:
- - В ClickHouse (профиль):
+![](screenshots/minio_bucket.png)
 
-- В MinIO (файлы):
-```bash
-docker compose exec minio mc ls local/risk-analytics/
-```
-Там должны появиться client_risk_YYYY_MM_DD.parquet.
+![](screenshots/minio_console.png)
 
-- В Grafana:
+8. В Grafana:
 Откройте http://localhost:3000 (admin/admin)
 и перейдите в дашборд.
+
+![](screenshots/antifraud_executive.png)
