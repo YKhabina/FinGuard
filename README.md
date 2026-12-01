@@ -162,3 +162,11 @@ python detect_rules.py run
 и перейдите в дашборд.
 
 ![](screenshots/antifraud_executive.png)
+
+9. Airflow запустился не полностью:
+    
+![](screenshots/dag_antifraud.png)
+
+![](screenshots/some_part_dag.png)
+
+
